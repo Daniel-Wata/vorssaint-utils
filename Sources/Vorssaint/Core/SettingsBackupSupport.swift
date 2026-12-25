@@ -155,6 +155,8 @@ enum SettingsBackupSupport {
         DefaultsKey.micMuteMixerHandoffUID,
         DefaultsKey.micMuteManualCheckNeeded,
         DefaultsKey.micMuteMutedDevices,
+        // Commands and folders of this Mac, whose arguments can hold private values.
+        DefaultsKey.backgroundJobsPinnedProjects,
         DefaultsKey.cleanerLastAutoRun,
         // When the last check ran and what it found belong to one Mac.
         DefaultsKey.appUpdatesLastCheck,

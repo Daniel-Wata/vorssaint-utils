@@ -575,6 +575,11 @@ enum SettingsDirectory {
                                       title: FeatureStrings.portManager(language).title,
                                       icon: "network",
                                       keywords: ["port", "ports", "listening", "socket", "PID", "kill port"]),
+                SettingsDirectoryItem(page: .backgroundJobs,
+                                      title: FeatureStrings.backgroundJobs(language).title,
+                                      icon: AppFeature.backgroundJobs.symbolName,
+                                      keywords: ["launchd", "LaunchAgents", "launchctl", "daemon", "service", "login",
+                                                 "Docker", "Compose", "container", "localhost", "dev server"]),
             ]),
             (categories.utilities, [
                 SettingsDirectoryItem(page: .notch,
