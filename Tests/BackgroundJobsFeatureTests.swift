@@ -59,6 +59,11 @@ enum BackgroundJobsFeatureTests {
         suite.expect([idle, busy].sorted(by: Support.comesBefore).map(\.label) == ["b", "a"],
                      "running jobs come before the others")
 
+        suite.expect(Support.ports(of: 7, listening: [7: [4747], 9: [8766, 63107], 10: [3000]],
+                                   parents: [(8, 7), (9, 8), (10, 1)]) == [4747, 8766]
+                     && Support.ports(of: 7, listening: [10: [3000]], parents: []).isEmpty,
+                     "a job has the lasting ports of its whole process family, and no others")
+
         // MARK: Actions
 
         guard var target = server else { return }
@@ -232,21 +237,28 @@ enum BackgroundJobsFeatureTests {
         typealias Support = ContainerStacksSupport
         let id = String(repeating: "a", count: 63)
         let stacks = Support.parse("""
-        \(id)1\trunning\tshop-db\tshop
-        \(id)2\texited\tshop-setup\tshop
-        \(id)3\texited\tblog-web\tblog
-        \(id)4\texited\tleftover\t
-        \(id)5\tpaused\tcache\t
-        --all\trunning\tbad\tshop
+        \(id)1\trunning\tshop-web\tshop\t0.0.0.0:8080->80/tcp, [::]:8080->80/tcp
+        \(id)2\texited\tshop-setup\tshop\t
+        \(id)3\texited\tblog-web\tblog\t
+        \(id)4\texited\tleftover\t\t
+        \(id)5\tpaused\tcache\t\t6379/tcp
+        --all\trunning\tbad\tshop\t
         WARNING: noise
         """)
         suite.expect(stacks.map(\.name) == ["cache", "shop", "blog", "leftover"]
                      && stacks[1].containerIDs == [id + "1", id + "2"] && stacks[1].runningCount == 1
+                     && stacks[1].pages == [.init(container: "shop-web", port: 8080)] && stacks[0].pages.isEmpty
                      && stacks[0].isRunning && !stacks[0].isCompose && !stacks[2].isRunning,
                      "containers group by Compose project, running ones first; only real ids are kept")
         suite.expect(Support.visible(stacks, seen: []).map(\.name) == ["cache", "shop", "blog"]
                      && Support.visible(stacks, seen: ["container/leftover"]).count == 4,
                      "a single container that ended shows only when it was seen running")
+        for (text, expected) in [("0.0.0.0:3000-3002->3000-3002/tcp", [3000, 3001, 3002]), ("127.0.0.1:81->80/tcp", [81]),
+                                 ("0.0.0.0:62422->5432/tcp, [::]:62422->5432/tcp", []), ("8000/tcp", []), ("", []),
+                                 ("192.168.1.5:80->80/tcp", []), ("0.0.0.0:53->53/udp", []),
+                                 ("0.0.0.0:9-1->9-1/tcp, 0.0.0.0:x->80/tcp, 0.0.0.0:99999->80/tcp", [])] {
+            suite.expect(Support.ports(text) == expected, "published ports: \(text)")
+        }
         suite.expect(Support.parse("").isEmpty, "no containers is an empty list")
     }
 }

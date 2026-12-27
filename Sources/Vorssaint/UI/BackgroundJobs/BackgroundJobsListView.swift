@@ -156,6 +156,7 @@ struct BackgroundJobsListView: View {
             .help(pinTitle(row))
             .accessibilityLabel("\(pinTitle(row)): \(row.name)")
             if row.isRunning {
+                openButton(row.name, row.project.ports.map { ($0, ":\($0)") })
                 stopButton(row.name, message: row.isPinned ? strings.stopPinnedMessage : strings.stopUnpinnedMessage) {
                     projects.stop(row)
                 }
@@ -163,12 +164,6 @@ struct BackgroundJobsListView: View {
                 startButton(row.name) { projects.start(row) }
             }
         } menu: {
-            if row.isRunning {
-                ForEach(row.project.ports, id: \.self) { port in
-                    Button(openTitle(port, of: row.project.ports)) { open(port) }
-                }
-                Divider()
-            }
             logButton(existing(LocalProjectsService.logPath(for: row.project.folder)))
             finderButton(row.project.folder)
         }
@@ -180,6 +175,7 @@ struct BackgroundJobsListView: View {
                    detail: stack.isRunning ? (stack.isCompose ? count : strings.running) : strings.off,
                    help: stack.name, isBusy: containers.busy.contains(stack.id)) {
             if stack.isRunning {
+                openButton(stack.name, stack.pages.map { ($0.port, "\($0.container)  :\($0.port)") })
                 stopButton(stack.name, message: strings.stopContainersMessage) { containers.setRunning(false, stack) }
             } else {
                 startButton(stack.name) { containers.setRunning(true, stack) }
@@ -197,10 +193,11 @@ struct BackgroundJobsListView: View {
     }
 
     private func jobRow(_ job: BackgroundJob) -> some View {
-        let state = stateText(job.state)
+        let ports = job.ports.map { ":\($0)" }.joined(separator: " ")
+        let detail = [stateText(job.state), job.program, ports].filter { !$0.isEmpty }.joined(separator: "  •  ")
         return row(symbol: "gearshape", tint: tint(job.state), title: job.label,
-                   detail: job.program.isEmpty ? state : "\(state)  •  \(job.program)",
-                   help: job.label, isBusy: jobs.busy.contains(job.id)) {
+                   detail: detail, help: job.label, isBusy: jobs.busy.contains(job.id)) {
+            openButton(job.label, job.ports.map { ($0, ":\($0)") })
             if job.state == .off {
                 startButton(job.label) { jobs.perform(.start, on: job) }
             } else {
@@ -261,6 +258,8 @@ struct BackgroundJobsListView: View {
             Spacer(minLength: 4)
             HStack(spacing: 4) { trailing() }
                 .buttonStyle(.bordered).controlSize(.mini)
+                // A long name gives way before a button does.
+                .fixedSize()
         }
         .padding(.vertical, compact ? 4 : 3)
         .padding(.horizontal, compact ? 6 : 0)
@@ -294,13 +293,30 @@ struct BackgroundJobsListView: View {
         row.isPinned ? FeatureStrings.clipboard(l10n.language).unpin : strings.pin
     }
 
-    /// The port only tells pages apart when there is more than one.
-    private func openTitle(_ port: Int, of ports: [Int]) -> String {
-        let title = FeatureStrings.commandBar(l10n.language).openInBrowser
-        return ports.count == 1 ? title : "\(title) (:\(port))"
-    }
-
     // MARK: - Actions
+
+    /// Opens the page of the only port, or asks which one.
+    @ViewBuilder
+    private func openButton(_ name: String, _ pages: [(port: Int, title: String)]) -> some View {
+        let title = FeatureStrings.commandBar(l10n.language).openInBrowser
+        let icon = Image(systemName: "arrow.up.forward.app")
+        if pages.count == 1 {
+            Button { open(pages[0].port) } label: { icon }
+                .help(title)
+                .accessibilityLabel("\(title): \(name)")
+        } else if !pages.isEmpty {
+            Menu {
+                ForEach(pages, id: \.port) { page in
+                    Button(page.title) { open(page.port) }
+                }
+            } label: { icon }
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help(title)
+                .accessibilityLabel("\(title): \(name)")
+        }
+    }
 
     private func startButton(_ name: String, action: @escaping () -> Void) -> some View {
         Button(strings.start, action: action).accessibilityLabel("\(strings.start): \(name)")

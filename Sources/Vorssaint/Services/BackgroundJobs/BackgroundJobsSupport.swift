@@ -21,6 +21,8 @@ struct BackgroundJob: Identifiable, Equatable {
     let program: String
     let logPaths: [String]
     var state: State = .off
+    /// The ports it listens on while it runs, its child processes included.
+    var ports: [Int] = []
 
     /// Two files can claim one label, so the file is the identity.
     var id: String { path }
@@ -99,6 +101,11 @@ enum BackgroundJobsSupport {
         guard let listed else { return .off }
         if let pid = listed.pid { return .running(pid: pid) }
         return listed.status == 0 ? .waiting : .failed(status: listed.status)
+    }
+
+    static func ports(of pid: Int32, listening: [Int32: Set<Int>], parents: [(pid: pid_t, ppid: pid_t)]) -> [Int] {
+        let family = [pid] + KillProcessSupport.descendants(of: pid, parents: parents)
+        return LocalProjectsSupport.stablePorts(family.reduce(into: []) { $0.formUnion(listening[$1] ?? []) })
     }
 
     /// Running jobs first, then by label.

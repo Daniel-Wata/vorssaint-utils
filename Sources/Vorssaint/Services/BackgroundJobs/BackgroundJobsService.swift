@@ -75,10 +75,16 @@ final class BackgroundJobsService: ObservableObject {
         guard let listed = list() else { return nil }
         // No folder means no jobs, which is how a new Mac starts.
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        // A job still shows when its ports cannot be read.
+        let listening = LocalProcessReader.listening() ?? [:]
+        let parents = LocalProcessReader.parents()
         return files.filter { $0.pathExtension == "plist" }.compactMap { file -> BackgroundJob? in
             guard let data = try? Data(contentsOf: file),
                   var job = BackgroundJobsSupport.job(plist: data, path: file.path) else { return nil }
             job.state = BackgroundJobsSupport.state(of: listed[job.label])
+            if case .running(let pid) = job.state {
+                job.ports = BackgroundJobsSupport.ports(of: pid, listening: listening, parents: parents)
+            }
             return job
         }
         .sorted(by: BackgroundJobsSupport.comesBefore)

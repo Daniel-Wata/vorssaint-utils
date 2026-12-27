@@ -175,13 +175,7 @@ final class LocalProjectsService: ObservableObject {
     private static func snapshot() -> [LocalProjectsSupport.Running]? {
         let list = Shell.run(BackgroundJobsSupport.launchctl, ["list"])
         guard list.status == 0 else { return nil }
-        // lsof reports an error when nothing listens at all.
-        let sockets = Shell.run("/usr/sbin/lsof", ["-nP", "+c0", "-iTCP", "-sTCP:LISTEN", "-F", "pcnPT"])
-        guard sockets.status == 0 || sockets.status == 1 else { return nil }
-        var listening: [Int32: Set<Int>] = [:]
-        for entry in PortManagerSupport.parseLsof(sockets.output) {
-            listening[entry.pid, default: []].insert(entry.port)
-        }
+        guard let listening = LocalProcessReader.listening() else { return nil }
         // Opened apps are in the list too, under a name of their own.
         let jobs = BackgroundJobsSupport.parseList(list.output)
             .filter { !$0.key.hasPrefix("application.") }.compactMap(\.value.pid)
@@ -203,6 +197,18 @@ enum LocalProcessReader {
         return pids.prefix(max(0, Int(count))).compactMap { pid in
             info(of: pid).map { (pid, pid_t($0.pbi_ppid)) }
         }
+    }
+
+    /// The TCP ports each process listens on.
+    static func listening() -> [Int32: Set<Int>]? {
+        // lsof reports an error when nothing listens at all.
+        let sockets = Shell.run("/usr/sbin/lsof", ["-nP", "+c0", "-iTCP", "-sTCP:LISTEN", "-F", "pcnPT"])
+        guard sockets.status == 0 || sockets.status == 1 else { return nil }
+        var ports: [Int32: Set<Int>] = [:]
+        for entry in PortManagerSupport.parseLsof(sockets.output) {
+            ports[entry.pid, default: []].insert(entry.port)
+        }
+        return ports
     }
 
     static func process(_ pid: Int32) -> LocalProcess? {
